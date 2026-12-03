@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-xend-black: #050505;
+  --color-xend-surface: #0e0e11;
+  --color-xend-border: #27272a;
+  --color-xend-neon: #39ff14;
+}
+
+body {
+  background-color: var(--color-xend-black);
+  color: #f4f4f5;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
