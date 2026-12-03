@@ -1,13 +1,36 @@
-import { useState } from 'react';
-import { MOCK_TALENTS } from '../data/mockTalents';
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
 import { TalentProfileModal } from './TalentProfileModal';
-import type { Game, Modality, Role, TalentProfile } from '../types/talent';
+import type { Game, Modality, Role, TalentProfile, VerificationAPI, VodClip } from '../types/talent';
 
 const GAMES: Game[] = ['Valorant', 'Counter-Strike 2', 'League of Legends', 'Overwatch 2'];
 const ROLES: Role[] = ['Duelista', 'IGL', 'AWPer', 'Support', 'Controller', 'Coach', 'Analista'];
 const MODALITIES: Modality[] = ['Presencial', 'Híbrida', 'Remota'];
 
+interface SupabaseTalentRow {
+    id: string;
+    code: string;
+    nickname: string;
+    name: string;
+    game: Game;
+    role: Role;
+    rank: string;
+    verified: boolean;
+    verification_source: VerificationAPI | null;
+    location: string;
+    modality: Modality;
+    languages: string[];
+    availability: string;
+    win_rate: string;
+    bio: string;
+    vods: VodClip[];
+}
+
 export function TalentSearch() {
+    const [talents, setTalents] = useState<TalentProfile[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
     const [query, setQuery] = useState('');
     const [selectedGame, setSelectedGame] = useState<string>('ALL');
     const [selectedRole, setSelectedRole] = useState<string>('ALL');
@@ -15,7 +38,48 @@ export function TalentSearch() {
     const [onlyVerified, setOnlyVerified] = useState(false);
     const [selectedTalent, setSelectedTalent] = useState<TalentProfile | null>(null);
 
-    const filteredTalents = MOCK_TALENTS.filter((talent) => {
+    useEffect(() => {
+        async function fetchTalents() {
+            setLoading(true);
+            setError(null);
+
+            const { data, error: dbError } = await supabase
+                .from('talent_profiles')
+                .select('*, vods(*)')
+                .order('code', { ascending: true });
+
+            if (dbError) {
+                setError(dbError.message);
+                setLoading(false);
+                return;
+            }
+
+            const mapped: TalentProfile[] = ((data ?? []) as SupabaseTalentRow[]).map((row) => ({
+                id: row.code,
+                nickname: row.nickname,
+                name: row.name,
+                game: row.game,
+                role: row.role,
+                rank: row.rank,
+                verified: row.verified,
+                verificationSource: row.verification_source ?? undefined,
+                location: row.location,
+                modality: row.modality,
+                languages: row.languages,
+                availability: row.availability,
+                winRate: row.win_rate,
+                bio: row.bio,
+                vods: row.vods ?? [],
+            }));
+
+            setTalents(mapped);
+            setLoading(false);
+        }
+
+        fetchTalents();
+    }, []);
+
+    const filteredTalents = talents.filter((talent) => {
         const matchesQuery =
             talent.nickname.toLowerCase().includes(query.toLowerCase()) ||
             talent.location.toLowerCase().includes(query.toLowerCase()) ||
@@ -44,17 +108,21 @@ export function TalentSearch() {
                 <h2 className="text-lg font-black tracking-widest uppercase">
                     // Base de Talento <span className="text-xend-neon">[{filteredTalents.length}]</span>
                 </h2>
-                <button
-                    onClick={resetFilters}
-                    className="cursor-pointer border border-zinc-600 px-3 py-1 font-mono text-xs text-zinc-300 uppercase hover:border-xend-neon hover:text-xend-neon"
-                >
-                    Limpiar filtros
-                </button>
+                <div className="flex items-center gap-3">
+          <span className="border border-xend-neon/40 bg-xend-black px-2 py-1 font-mono text-[10px] text-xend-neon uppercase">
+            SQL: SUPABASE LIVE
+          </span>
+                    <button
+                        onClick={resetFilters}
+                        className="cursor-pointer border border-zinc-600 px-3 py-1 font-mono text-xs text-zinc-300 uppercase hover:border-xend-neon hover:text-xend-neon"
+                    >
+                        Limpiar filtros
+                    </button>
+                </div>
             </div>
 
             {/* Barra de filtros rígida */}
             <div className="grid border-b-2 border-xend-border bg-xend-black sm:grid-cols-2 lg:grid-cols-5">
-                {/* Buscador de texto */}
                 <div className="border-b border-xend-border p-4 lg:border-r lg:border-b-0">
                     <label className="mb-1 block font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
                         Buscar (Nick / Ciudad / Rango)
@@ -68,7 +136,6 @@ export function TalentSearch() {
                     />
                 </div>
 
-                {/* Filtro Juego */}
                 <div className="border-b border-xend-border p-4 lg:border-r lg:border-b-0">
                     <label className="mb-1 block font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
                         Videojuego
@@ -87,7 +154,6 @@ export function TalentSearch() {
                     </select>
                 </div>
 
-                {/* Filtro Rol */}
                 <div className="border-b border-xend-border p-4 lg:border-r lg:border-b-0">
                     <label className="mb-1 block font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
                         Rol Técnico
@@ -106,7 +172,6 @@ export function TalentSearch() {
                     </select>
                 </div>
 
-                {/* Filtro Modalidad */}
                 <div className="border-b border-xend-border p-4 lg:border-r lg:border-b-0">
                     <label className="mb-1 block font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
                         Modalidad
@@ -125,7 +190,6 @@ export function TalentSearch() {
                     </select>
                 </div>
 
-                {/* Checkbox Verificados */}
                 <div className="flex items-end p-4">
                     <button
                         type="button"
@@ -141,8 +205,16 @@ export function TalentSearch() {
                 </div>
             </div>
 
-            {/* Rejilla de resultados */}
-            {filteredTalents.length === 0 ? (
+            {/* Estados de carga / error / resultados */}
+            {loading ? (
+                <div className="p-12 text-center font-mono text-sm text-xend-neon uppercase">
+                    [CARGANDO PERFILES DESDE POSTGRESQL...]
+                </div>
+            ) : error ? (
+                <div className="border-b border-red-500 bg-red-950/30 p-8 text-center font-mono text-xs text-red-400">
+                    ERROR DE CONEXIÓN CON SUPABASE: {error}
+                </div>
+            ) : filteredTalents.length === 0 ? (
                 <div className="p-12 text-center font-mono text-sm text-zinc-500">
                     NO SE HAN ENCONTRADO PERFILES CON ESOS PARÁMETROS.
                 </div>
@@ -154,7 +226,6 @@ export function TalentSearch() {
                             className="flex flex-col justify-between border-r border-b border-xend-border bg-xend-surface p-6 transition-colors hover:bg-zinc-900"
                         >
                             <div>
-                                {/* Top bar de tarjeta */}
                                 <div className="flex items-start justify-between gap-2 border-b border-xend-border pb-4">
                                     <div>
                                         <span className="font-mono text-[10px] text-zinc-500">{talent.id}</span>
@@ -173,7 +244,6 @@ export function TalentSearch() {
                                     )}
                                 </div>
 
-                                {/* Datos técnicos */}
                                 <div className="mt-4 space-y-2 font-mono text-xs">
                                     <div className="flex justify-between">
                                         <span className="text-zinc-500">JUEGO:</span>
@@ -200,7 +270,6 @@ export function TalentSearch() {
                                 </div>
                             </div>
 
-                            {/* Pie de tarjeta */}
                             <div className="mt-6 flex items-center justify-between border-t border-xend-border pt-4">
                 <span className="font-mono text-[10px] text-zinc-500 uppercase">
                   {talent.verificationSource ?? 'Pendiente de API'}
@@ -217,7 +286,6 @@ export function TalentSearch() {
                 </div>
             )}
 
-            {/* Modal de detalle de perfil */}
             {selectedTalent && (
                 <TalentProfileModal
                     talent={selectedTalent}
